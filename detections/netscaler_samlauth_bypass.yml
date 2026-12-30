@@ -1,0 +1,27 @@
+title: NetScaler - SAML authentication bypass activity
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: medium
+date: 2026-12-30
+threat: CVE-2026-19490 mass exploitation of 24 December 2026
+attack: [T1190, T1550.004]
+logs: NetScaler syslog and web or WAF logs in front of the gateway
+tuning: |
+  Set index= to your NetScaler and WAF logs. RelayState is in the POST body, so it only matches if your WAF logs bodies.
+false_positives: |
+  Packet engine crashes also happen from ordinary faults. A crash together with any other reason is much stronger.
+references:
+  - https://socradar.io/blog/cve-2026-19490-netscaler-mass-exploitation
+search: |
+  index=* ("samlauth" OR "ctxs.receiver" OR "ns_suidcmd" OR "pitboss" OR "unexpectedly died" OR "@b=" OR "@echo" OR (sourcetype="citrix:netscaler*" "anonymous"))
+  | eval ua=coalesce(http_user_agent, cs_User_Agent, useragent, "")
+  | eval reason=case(
+      match(_raw, "RelayState=Y3R4P"), "relaystate_exploit",
+      match(_raw, "\.ctxs\.receiver|\.ns_suidcmd"), "known_webshell_path",
+      match(_raw, "\b[A-Za-z0-9]{4}[0-9a-fA-F]{5}@(b=|echo)"), "planted_login_name",
+      match(_raw, "/cgi/samlauth") AND ua="Mozilla/5.0", "samlauth_bare_user_agent",
+      match(_raw, "(?i)SSLVPN.*\bUser\s+anonymous\b"), "anonymous_vpn_session",
+      match(_raw, "(?i)pitboss.*unexpectedly died|unexpectedly died.*pitboss"), "packet_engine_crash")
+  | where isnotnull(reason)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(reason) as reasons values(src_ip) as sources by host
+  | convert ctime(first_seen) ctime(last_seen)

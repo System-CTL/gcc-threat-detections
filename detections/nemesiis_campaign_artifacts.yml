@@ -1,0 +1,22 @@
+title: NemesIIS - campaign files, scheduled tasks, hashes and domains
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high
+date: 2026-12-30
+threat: NemesIIS worm, loader and ransomware chain
+attack: [T1053.005, T1105, T1486]
+logs: Sysmon 1, 3, 11, 22; Security 4688, 4698; DNS, proxy or firewall logs
+tuning: |
+  IPs and domains age quickly. Review them monthly.
+false_positives: |
+  Threat intelligence feeds or this repository being indexed in Splunk.
+references:
+  - https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/
+  - https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet
+  - https://unit42.paloaltonetworks.com/nemesiis-cve-2026-142748/
+search: |
+  index=* ("WinDefUpd" OR "WinDefUpdBoot" OR "DeviceHealth" OR "nemesis_url" OR "jiancai008.com" OR "zhzy999.net" OR "trustx.cc" OR "vietnam852.com" OR "103.169.206.73" OR "177.104.169.18" OR "168.144.137.247" OR "198.211.104.54" OR "129.226.91.205" OR "38.102.85.181" OR "45.39.198.18" OR "3915ffe2f8f9bf922b3c2932bc36567d3502eb3d4ea39c6227ebb178715e5647" OR "9a58148e4e1c76300bfb963558d0c8a66bee0a7f8a724ec91b6b3b05c0081b83" OR "02c28d2dc4913434607a15947b93dc7c6185f7009f190bac8fc648e2d681fd41" OR "31ded54b265bfca16fcf092de87066e39c57c492a80ad967b5d4cc21998c7ac3")
+  | rex field=_raw "(?i)(?<indicator>WinDefUpd(Boot)?|DeviceHealth_[0-9a-f]{10}|\\\\DeviceHealth\\\\D\w+|nemesis_url|jiancai008\.com|zhzy999\.net|trustx\.cc|vietnam852\.com|103\.169\.206\.73|177\.104\.169\.18|168\.144\.137\.247|198\.211\.104\.54|129\.226\.91\.205|38\.102\.85\.181|45\.39\.198\.18|3915ffe2[0-9a-f]{56}|9a58148e[0-9a-f]{56}|02c28d2d[0-9a-f]{56}|31ded54b[0-9a-f]{56})"
+  | where isnotnull(indicator)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(sourcetype) as sourcetypes by host, indicator
+  | convert ctime(first_seen) ctime(last_seen)

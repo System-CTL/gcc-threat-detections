@@ -1,0 +1,22 @@
+title: SonicWall SMA1000 - management or SSH reached from outside admin networks
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: medium
+date: 2026-12-30
+threat: CVE-2026-152654
+attack: [T1190, T1021.004]
+logs: Firewall traffic logs with src_ip, dest_ip, dest_port, action
+tuning: |
+  Replace SMA1000_IP with your appliance addresses and ADMIN_SUBNET with your admin range (CIDR). Until you do, this returns nothing.
+  The appliance does not send its management audit log to syslog, so also review it on the box.
+false_positives: |
+  Administrators working from an unlisted network. No exploit path or attacker IP has been published, so this finds exposure and access, not the exploit itself.
+references:
+  - https://socradar.io/blog/sonicwall-sma-1000-cve-2026-152654-exploited/
+  - https://www.sherlockforensics.com/blog/cve-2026-152654-sonicwall-sma1000-management-api-forensics.html
+search: |
+  index=* dest_ip IN ("SMA1000_IP") dest_port IN (8443, 22) action IN (allowed, allow, accept, permitted)
+  | where NOT cidrmatch("ADMIN_SUBNET", src_ip)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(dest_port) as ports dc(dest_port) as port_count by src_ip, dest_ip
+  | eval note=if(port_count=2, "management API and SSH from the same source: investigate first", "review source")
+  | convert ctime(first_seen) ctime(last_seen)

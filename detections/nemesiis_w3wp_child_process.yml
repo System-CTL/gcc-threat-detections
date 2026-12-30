@@ -1,0 +1,22 @@
+title: NemesIIS - IIS worker process starts shell or discovery tools
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high
+date: 2026-12-30
+threat: CVE-2026-142748 post-exploitation
+attack: [T1190, T1505.003, T1059, T1033]
+logs: Sysmon Event ID 1, or Security 4688 with command-line logging
+tuning: |
+  Exclude known web apps that shell out, by host and command line. vbc.exe alone is normal compilation, so it is not alerted on.
+false_positives: |
+  Web apps that legitimately run system commands, and deployment tools.
+references:
+  - https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/
+  - https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet
+search: |
+  index=* ((source="*Microsoft-Windows-Sysmon/Operational" EventCode=1) OR (source="*Security" EventCode=4688))
+  | eval parent=lower(coalesce(ParentImage, ParentProcessName, Creator_Process_Name)), child=lower(coalesce(Image, NewProcessName, New_Process_Name)), cmd=coalesce(CommandLine, Process_Command_Line)
+  | where match(parent, "\\\\w3wp\.exe$") AND match(child, "\\\\(cmd|powershell|pwsh|whoami|hostname|ipconfig|tasklist|netstat|net|net1|route|certutil|findstr|find|reg|appcmd|aspnet_regiis)\.exe$")
+  | eval machinekey_theft=if(match(cmd, "(?i)machinekey|validationkey|decryptionkey"), "yes", "no")
+  | stats count min(_time) as first_seen max(_time) as last_seen values(child) as children values(cmd) as commands values(machinekey_theft) as machinekey_theft by host
+  | convert ctime(first_seen) ctime(last_seen)

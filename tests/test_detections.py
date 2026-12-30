@@ -1,0 +1,52 @@
+"""Offline checks: file structure, balanced SPL, and regexes against sample strings. Does not run Splunk."""
+import glob, os, re, yaml
+
+ROOT = os.path.join(os.path.dirname(__file__), "..", "detections")
+NEED = ("title", "severity", "logs", "threat", "tuning", "references", "search")
+# file: (samples at least one regex must match, samples no regex may match)
+CASES = {
+    "nemesiis_iis_exploit_request": (
+        ["/(x(a))/.../windows/winsxs/x_aspnet_webadmin_y/default.aspx?", "autohunt/1.0", "httpcontext.current.response"],
+        ["/default.aspx?id=1", "Mozilla/5.0 (Windows NT 10.0)"]),
+    "nemesiis_w3wp_child_process": (
+        [r"c:\windows\system32\inetsrv\w3wp.exe", r"c:\windows\system32\whoami.exe", "findstr machineKey web.config"],
+        [r"c:\windows\microsoft.net\framework64\v4.0.30319\vbc.exe", r"c:\windows\explorer.exe"]),
+    "nemesiis_campaign_artifacts": (
+        [r"C:\ProgramData\DeviceHealth_0a1b2c3d4e\project.xml", r"\Microsoft\Windows\DeviceHealth\D12", "i.jiancai008.com", "WinDefUpdBoot"],
+        ["Windows Defender Update", "microsoft.com"]),
+    "netscaler_samlauth_bypass": (
+        ["POST /cgi/samlauth RelayState=Y3R4PWFi", "ab12f00d1@echo", "SSLVPN LOGIN : User anonymous - Client_ip", "pitboss: NSPPE-01 unexpectedly died"],
+        ["GET /vpn/index.html", "SSLVPN LOGIN : User ahmed - Client_ip"]),
+    "ta393_gulf_phishing_domains": (
+        ["drive.idstatus.co", "https://msupdate.co/login", "idstatus.co. ", "x@uaemissions.com", "emiliamuller2025@outlook.com"],
+        ["notidstatus.co", "idstatus.com", "idstatus.co.uk", "updates.online", "outlook.com"]),
+    "micollab_webshell": (
+        ["/home/e-smith/awc/slides/a.php", "../../awc/slides/x.pdf"],
+        ["/home/e-smith/awc/slides/deck.pdf"]),
+    "vcenter_vmdir_takeover": (["cn=svcmon,cn=users", "Service Monitor"], ["cn=administrator,cn=users"]),
+    "drupal_jsonapi_enumeration": (["/jsonapi/user/user", "filter[mail][value]=a"], ["/node/1", "page=2"]),
+    "vite_dev_server_backdoor": (["/_sw_rpc", "/root/.claude/.credentials.json", "/proc/self/environ"], ["/src/main.ts", "/_sw_rpcs"]),
+    "auditteam_opsagent": ([r"C:\Windows\System32\drivers\kvcore.sys", "d19v1tntmz2i98.cloudfront.net"], ["d111111abcdef8.cloudfront.net"]),
+    "dataleaks2027_renamed_rclone": ([r"c:\tools\rclone.exe", "2027-dataleaks.at"], [r"c:\temp\svc.exe"]),
+}
+
+def regexes(spl):
+    # SPL strings use \\ for a literal backslash before PCRE sees the pattern
+    for m in re.finditer(r'match\(\w+,\s*"((?:[^"\\]|\\.)*)"\)|rex field=\w+ "((?:[^"\\]|\\.)*)"', spl):
+        p = m.group(1) if m.group(1) is not None else m.group(2)
+        yield re.compile(p.replace('\\\\', '\\').replace('\\"', '"').replace("(?<indicator>", "(?P<indicator>"))
+
+seen = set()
+for path in sorted(glob.glob(os.path.join(ROOT, "*.yml"))):
+    name = os.path.basename(path)[:-4]; seen.add(name)
+    d = yaml.safe_load(open(path, encoding="utf-8"))
+    assert all(d.get(k) for k in NEED), f"{name}: missing field"
+    spl = d["search"]
+    bare = re.sub(r'"(?:[^"\\]|\\.)*"', '""', spl)
+    assert bare.count("(") == bare.count(")") and '"' not in bare.replace('""', ''), f"{name}: unbalanced"
+    rs = list(regexes(spl))
+    hit, miss = CASES.get(name, ([], []))
+    for s in hit: assert any(r.search(s) for r in rs), f"{name}: should match {s!r}"
+    for s in miss: assert not any(r.search(s) for r in rs), f"{name}: should not match {s!r}"
+    print(f"ok {name}: {len(rs)} regexes, {len(hit)} hits, {len(miss)} misses")
+assert set(CASES) <= seen

@@ -1,0 +1,22 @@
+title: TA393 - hack-for-hire phishing against Gulf organisations
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: high
+date: 2026-12-30
+threat: TA393 (overlaps with Bahamut), targeting UAE and Saudi government, energy and investment bodies
+attack: [T1566.002, T1557, T1583.001]
+logs: DNS, web proxy and email gateway logs
+tuning: |
+  Set index= to your DNS, proxy and mail logs. Rename fields if yours differ from query, url, dest_host and sender.
+false_positives: |
+  Security staff looking up the domains. Pages ran an EvilGinx proxy, so treat a hit as possible Microsoft 365 session theft: revoke sessions, not just the password.
+references:
+  - https://www.proofpoint.com/us/blog/threat-insight/killing-me-softly-ta393-hackers-hire-cultivate-gulf-targets-credential-phishing
+search: |
+  index=* ("authinc.help" OR "defaults.site" OR "idstatus.co" OR "defaultsync.cloud" OR "alertinfo.co" OR "defaultaccess.com" OR "updates.onl" OR "msidweb.com" OR "web-signal.org" OR "com-ar.re" OR "mfadata.cc" OR "webqr.org" OR "appuser.online" OR "dashboards.onl" OR "oauthsync.link" OR "msliteonline.com" OR "msupdate.co" OR "psecure.online" OR "uaemissions.com" OR "digitaleid.ae" OR "emails.media" OR "msenonline.live" OR "visituae.events" OR "mediamail.news" OR "joinwebmeeting.com" OR "publish.email" OR "uaetoun.org" OR "emiliamuller2025@outlook.com")
+  | eval candidate=lower(mvjoin(mvappend(query, url, dest_host, url_domain, sender, src_user, _raw), " "))
+  | rex field=candidate "(?:^|[^a-z0-9-])(?<indicator>authinc\.help|defaults\.site|idstatus\.co|defaultsync\.cloud|alertinfo\.co|defaultaccess\.com|updates\.onl|msidweb\.com|web-signal\.org|com-ar\.re|mfadata\.cc|webqr\.org|appuser\.online|dashboards\.onl|oauthsync\.link|msliteonline\.com|msupdate\.co|psecure\.online|uaemissions\.com|digitaleid\.ae|emails\.media|msenonline\.live|visituae\.events|mediamail\.news|joinwebmeeting\.com|publish\.email|uaetoun\.org|emiliamuller2025@outlook\.com)(?:$|[^a-z0-9.-]|\.(?:$|\s))"
+  | where isnotnull(indicator)
+  | eval who=coalesce(user, recipient, src_ip, src, host)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(sourcetype) as sourcetypes by who, indicator
+  | convert ctime(first_seen) ctime(last_seen)

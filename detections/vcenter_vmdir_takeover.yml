@@ -1,0 +1,20 @@
+title: VMware vCenter - suspicious SSO directory account
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high for svcmon, low for other new entries
+date: 2026-12-30
+threat: CVE-2026-123903
+attack: [T1190, T1136, T1098]
+logs: vCenter syslog including vmdird and SSO audit events
+tuning: |
+  Set index= to your vCenter logs. Forward /var/log/vmware/vmdird/ and /var/log/audit/sso-events/audit_events.log.
+false_positives: |
+  Planned SSO account creation shows up as Add Entry. Attackers can choose any account name.
+references:
+  - https://www.sherlockforensics.com/blog/cve-2026-123903-vcenter-vmdir-sso-admin-forensics.html
+  - https://www.techwrix.com/cve-2026-123903-exploited-vcenter-compromise-check-playbook/
+search: |
+  index=* (vmdird OR vmdir OR "sso-events" OR "audit_events") ("svcmon" OR "Service Monitor" OR "Add Entry")
+  | eval level=if(match(_raw, "(?i)svcmon|Service Monitor"), "critical: name used in the reported intrusion", "review: new directory entry")
+  | stats count min(_time) as first_seen max(_time) as last_seen values(_raw) as events by host, level
+  | convert ctime(first_seen) ctime(last_seen)

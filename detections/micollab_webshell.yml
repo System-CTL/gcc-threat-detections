@@ -1,0 +1,23 @@
+title: Mitel MiCollab - script dropped in conferencing slides folder
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high for file path, medium for traversal
+date: 2026-12-30
+threat: CVE-2026-146868, CVE-2026-146888 and six related flaws
+attack: [T1190, T1505.003]
+logs: MiCollab Linux logs (auditd, web server) and reverse proxy logs
+tuning: |
+  Set index= to your MiCollab and reverse proxy logs. Needs file auditing on /home/e-smith/awc/slides/ for best results.
+false_positives: |
+  Mitel support work on the server.
+references:
+  - https://fieldeffect.com/blog/eight-additional-mitel-micollab-exploited
+search: |
+  index=* ("awc/slides" OR "awc%2fslides")
+  | eval r=lower(urldecode(_raw))
+  | eval reason=case(
+      match(r, "awc/slides/[^\s\"]*\.(php|sh|out|log)\b"), "script_or_output_in_slides",
+      match(r, "\.\./[^\s\"]*awc/slides"), "path_traversal_to_slides")
+  | where isnotnull(reason)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(reason) as reasons values(_raw) as events by host
+  | convert ctime(first_seen) ctime(last_seen)

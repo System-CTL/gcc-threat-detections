@@ -1,0 +1,25 @@
+title: GLPI - htaccess removal and GenericObject code injection
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high for htaccess_removal, medium for the others
+date: 2026-12-30
+threat: CVE-2020-15175 chained with CVE-2026-52728 (added to CISA KEV 29 December 2026)
+attack: [T1190, T1505.003]
+logs: Apache, Nginx or IIS access logs for GLPI
+tuning: |
+  Set index= to your GLPI web logs. POST bodies are normally not logged, so GenericObject changes are shown for review.
+false_positives: |
+  GLPI administrators editing object types. Two or more steps from one source is a strong sign of the chain.
+references:
+  - https://blog.ostorlab.co/glpi-genericobject-rce-chain-cve-2026-52728.html
+search: |
+  index=* ("pluginimage.send.php" OR "type.form.php" OR "genericobject")
+  | eval path=lower(urldecode(coalesce(uri_path, cs_uri_stem, ""))), q=lower(urldecode(coalesce(uri_query, cs_uri_query, ""))), method=upper(coalesce(http_method, method, cs_method, "")), src=coalesce(clientip, src_ip, c_ip)
+  | eval reason=case(
+      match(path, "pluginimage\.send\.php") AND match(q, "clean=|\.htaccess"), "htaccess_removal",
+      match(path, "/files/_plugins/genericobject/locales/.*\.php"), "generated_locale_file_requested",
+      match(path, "genericobject/front/type\.form\.php") AND method="POST", "object_type_changed")
+  | where isnotnull(reason)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(reason) as reasons dc(reason) as steps values(path) as paths by host, src
+  | sort - steps
+  | convert ctime(first_seen) ctime(last_seen)

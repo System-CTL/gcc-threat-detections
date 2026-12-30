@@ -27,12 +27,16 @@ CASES = {
     "drupal_jsonapi_enumeration": (["/jsonapi/user/user", "filter[mail][value]=a"], ["/node/1", "page=2"]),
     "vite_dev_server_backdoor": (["/_sw_rpc", "/root/.claude/.credentials.json", "/proc/self/environ"], ["/src/main.ts", "/_sw_rpcs"]),
     "auditteam_opsagent": ([r"C:\Windows\System32\drivers\kvcore.sys", "d19v1tntmz2i98.cloudfront.net"], ["d111111abcdef8.cloudfront.net"]),
+    "glpi_genericobject_rce_chain": (
+        ["/front/pluginimage.send.php", "name=.htaccess&clean=1", "/plugins/genericobject/front/type.form.php"], ["/front/ticket.form.php", "id=4"]),
+    "movabletype_rce_activity": (["/cgi-bin/mt/mt-wizard.cgi", "/cgi-bin/mt/mt.cgi", "/cgi-bin/mt/mt-data-api.cgi"], ["/cgi-bin/format.cgi"]),
+    "trojan_ai_coding_login_theft": (["C:\\\\x\\\\WindowsHostService.exe", "Windows Update Health Handler"], ["Windows Update"]),
     "dataleaks2027_renamed_rclone": ([r"c:\tools\rclone.exe", "2027-dataleaks.at"], [r"c:\temp\svc.exe"]),
 }
 
 def regexes(spl):
     # SPL strings use \\ for a literal backslash before PCRE sees the pattern
-    for m in re.finditer(r'match\(\w+,\s*"((?:[^"\\]|\\.)*)"\)|rex field=\w+ "((?:[^"\\]|\\.)*)"', spl):
+    for m in re.finditer(r'match\(\w+,\s*"((?:[^"\\]|\\.)*)"\)|rex field=\w+ (?:max_match=\d+ )?"((?:[^"\\]|\\.)*)"', spl):
         p = m.group(1) if m.group(1) is not None else m.group(2)
         yield re.compile(p.replace('\\\\', '\\').replace('\\"', '"').replace("(?<indicator>", "(?P<indicator>"))
 

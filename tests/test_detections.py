@@ -1,5 +1,5 @@
-"""Offline checks: file structure, balanced SPL, and regexes against sample strings. Does not run Splunk."""
-import glob, os, re, yaml
+"""Usage: test_detections.py [name ...]. Offline checks: file structure, balanced SPL, and regexes against sample strings. Does not run Splunk."""
+import glob, os, re, sys, yaml
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "detections")
 NEED = ("title", "severity", "logs", "threat", "tuning", "references", "search")
@@ -31,6 +31,15 @@ CASES = {
         ["/front/pluginimage.send.php", "name=.htaccess&clean=1", "/plugins/genericobject/front/type.form.php"], ["/front/ticket.form.php", "id=4"]),
     "movabletype_rce_activity": (["/cgi-bin/mt/mt-wizard.cgi", "/cgi-bin/mt/mt.cgi", "/cgi-bin/mt/mt-data-api.cgi"], ["/cgi-bin/format.cgi"]),
     "trojan_ai_coding_login_theft": (["C:\\\\x\\\\WindowsHostService.exe", "Windows Update Health Handler"], ["Windows Update"]),
+    "papercut_rce_chain": (
+        ['created a new scan action: "Scan to Archive"', 'server "pcsite" (pcsite.local)', "dst=89.124.117.240 "],
+        ['created a new scan action: "Scan to Email"', "189.124.117.240", "89.124.117.24"]),
+    "ethersnake_iis_backdoor": (
+        ["MicrosoftEdgeUpdateTask1a2F", "proxy2.plexmex1bcd.tech", "echo NEMESIIS-END"],
+        ["MicrosoftEdgeUpdateTaskMachineCore", "145.86.68.64"]),
+    "trellix_hx_console_access": (["/femex/x"], ["/hx/api/v3/hosts"]),
+    "ui_tars_mcp_command_execution": (
+        ["node mcp-server-commands --port 8089", "/usr/bin/bash", "c:\\\\windows\\\\system32\\\\cmd.exe", "/mcp"], ["/mcpherson", "/usr/bin/node"]),
     "dataleaks2027_renamed_rclone": ([r"c:\tools\rclone.exe", "2027-dataleaks.at"], [r"c:\temp\svc.exe"]),
 }
 
@@ -43,6 +52,7 @@ def regexes(spl):
 seen = set()
 for path in sorted(glob.glob(os.path.join(ROOT, "*.yml"))):
     name = os.path.basename(path)[:-4]; seen.add(name)
+    if sys.argv[1:] and name not in sys.argv[1:]: continue
     d = yaml.safe_load(open(path, encoding="utf-8"))
     assert all(d.get(k) for k in NEED), f"{name}: missing field"
     spl = d["search"]

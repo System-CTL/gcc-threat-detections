@@ -1,0 +1,24 @@
+title: Trellix HX Console - non-agent path or management port reached from untrusted source
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: medium
+date: 2026-12-30
+threat: CVE-2026-13403, CVE-2026-107105 and CVE-2026-107101 (added to CISA KEV 30 December 2026)
+attack: [T1190]
+logs: Reverse proxy or web logs, and firewall logs in front of the HX Console
+tuning: |
+  Replace HX_CONSOLE_IP with your console addresses and ADMIN_SUBNET with your admin range (CIDR). Until you do, this returns nothing.
+false_positives: |
+  Administrators on an unlisted network. Trellix gives attack indicators only to customers on request, so this finds exposure, not the exploit.
+references:
+  - https://blog.ostorlab.co/trellix-hx-console-rce-cve-2026-13403.html
+  - https://fieldeffect.com/blog/trellix-hx-zero-day-exploitation
+search: |
+  index=* dest_ip IN ("HX_CONSOLE_IP")
+  | eval path=lower(coalesce(uri_path, cs_uri_stem, url, "")), src=coalesce(src_ip, clientip, c_ip), act=lower(coalesce(action, ""))
+  | eval reason=case(
+      match(path, "/femex/"), "non_agent_path_requested",
+      dest_port=3000 AND NOT match(act, "block|den|drop"), "management_port_reached")
+  | where isnotnull(reason) AND NOT cidrmatch("ADMIN_SUBNET", src)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(reason) as reasons values(path) as paths by src, dest_ip
+  | convert ctime(first_seen) ctime(last_seen)

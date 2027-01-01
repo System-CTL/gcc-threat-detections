@@ -1,0 +1,20 @@
+title: RPG Stealer - fake Chrome update on macOS
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: high
+date: 2026-12-30
+threat: RPG Stealer, which takes passwords and Claude Code, Codex and GitHub Copilot logins
+attack: [T1204, T1543.001, T1555.001, T1036.005]
+logs: macOS endpoint logs (EDR, osquery or unified log), firewall or proxy logs
+tuning: |
+  Set index= to your Mac endpoint and firewall logs.
+false_positives: |
+  Mac administrators occasionally run security dump-keychain by hand.
+references:
+  - https://thehackernews.com/2026/12/new-macos-rpg-stealer-poses-as-chrome.html
+search: |
+  index=* ("com.apple.systemservices.launcher" OR "Chrome.Updater.app" OR "196.251.107.17" OR "HFB2HC2T4J" OR "dump-keychain")
+  | rex field=_raw max_match=10 "(?i)(?<indicator>com\.apple\.systemservices\.launcher|Chrome\.Updater\.app|\b196\.251\.107\.17\b|HFB2HC2T4J|security\s+dump-keychain\s+-d)"
+  | where isnotnull(indicator)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(indicator) as indicators dc(indicator) as indicator_count by host
+  | convert ctime(first_seen) ctime(last_seen)

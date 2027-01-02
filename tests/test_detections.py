@@ -49,6 +49,11 @@ CASES = {
     "eclipse_ransomware_affiliate": (
         ["dst=46.165.212.179 ", "aws s3 sync D:/data s3://x --endpoint-url https://s3.wasabisys.com", "cmd.exe /c C:/ProgramData/b8f3a1c2/pn.cmd"],
         ["146.165.212.179", "aws s3 sync . s3://mybucket", "aws s3 ls --endpoint-url https://s3.wasabisys.com"]),
+    "foxit_entra_secret_abuse": (['"ipAddress":"149.88.98.71"', "python-requests/2.34.2"], ["149.88.98.7", "python-requests/2.28.1"]),
+    "fake_adobe_installer_rat": (
+        ["AdobeUpdatePulse", "C:\\\\Users\\\\a\\\\AppData\\\\Local\\\\Adobe\\\\DesktopService\\\\x".replace("\\\\", chr(92)), "a.cyprius.co", "cyuop.com"],
+        ["Adobe Acrobat Update Task", "cyprius.co.uk", "cyuop.community"]),
+    "omplocker_ai_ransomware": (["/srv/data/OMP-README.txt", "useradd -m omp-svc"], ["README.txt", "libomp-dev installed"]),
     "dataleaks2027_renamed_rclone": ([r"c:\tools\rclone.exe", "2027-dataleaks.at"], [r"c:\temp\svc.exe"]),
 }
 

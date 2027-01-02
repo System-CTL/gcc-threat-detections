@@ -1,0 +1,20 @@
+title: Fake Adobe installer - memory-only RAT with Ghost persistence
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: high for two or more indicators or any domain, medium for one
+date: 2026-12-30
+threat: Fake Adobe installer campaign, October 2026 to January 2027
+attack: [T1204.002, T1036.005, T1053.005, T1562.001]
+logs: Sysmon 1, 6, 11, 22; Security 4688, 4698; DNS and proxy logs
+tuning: |
+  Set index= to your Windows, DNS and proxy logs. Sandbox runs showed the malware targeting Sysmon, so also alert when a host stops sending Sysmon events.
+false_positives: |
+  nipalk.sys belongs to National Instruments software and kerneld-x64c.sys to AIDA64. Either alone is normal where those are installed.
+references:
+  - https://mallory.ai/stories/01a2d2e3-a542-7d71-88a2-3d628da9ba98
+search: |
+  index=* ("AdobeUpdatePulse" OR "svc-sync" OR "HwHealthSvc" OR "DesktopService" OR "nipalk.sys" OR "kerneld-x64c.sys" OR "cyprius.co" OR "cyprius.app" OR "kidcoins.us" OR "cyuop.co" OR "cyuop.com")
+  | rex field=_raw max_match=10 "(?i)(?<indicator>AdobeUpdatePulse|svc-sync\||HwHealthSvc|\\\\Adobe\\\\DesktopService\b|\bnipalk\.sys|\bkerneld-x64c\.sys|\bcyprius\.(?:co|app)\b(?!\.)|\bkidcoins\.us\b|\bcyuop\.com?\b(?!\.))"
+  | where isnotnull(indicator)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(indicator) as indicators dc(indicator) as indicator_count by host
+  | convert ctime(first_seen) ctime(last_seen)

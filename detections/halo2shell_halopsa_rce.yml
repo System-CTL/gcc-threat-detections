@@ -1,0 +1,30 @@
+title: Halo2Shell - HaloPSA ticket API exploitation
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high for exploit_request_pair, known_user_agent and child_process, medium for the others
+date: 2026-12-30
+threat: CVE-2026-160777 (Halo2Shell, added to CISA KEV 31 December 2026) and the Numa AI attack crew
+attack: [T1190, T1059, T1136]
+logs: IIS or proxy logs for self-hosted HaloPSA, firewall logs, and Sysmon 1 or Security 4688
+tuning: |
+  Set index= to your HaloPSA web, firewall and Windows logs. Search from 1 December 2026, because Numa was active before the flaw was public.
+  If your logs hold request bodies, also look for _importtype=slack and sqllookup.
+false_positives: |
+  Integrations that create tickets through the API, and customers voting on help articles. Check that the source is one of yours.
+references:
+  - https://blog.ostorlab.co/halo2shell-halopsa-unauthenticated-rce.html
+  - https://thehackernews.com/2026/12/ai-assisted-hackers-abused-halopsa.html
+search: |
+  index=* ("/api/tickets" OR "/api/kbarticle/vote" OR "wkhtmltoimage.exe" OR "Halo2Shell*" OR "halo-fp" OR "103.77.192.145" OR "69.8.133.250" OR "213.218.161.200" OR "85.193.68.77" OR "numa pentest probe" OR "numa spoof probe" OR "numa impersonation" OR "numa massassign probe" OR "numa-authorized-pentest")
+  | eval path=lower(coalesce(uri_path, cs_uri_stem, "")), q=lower(coalesce(uri_query, cs_uri_query, "")), method=upper(coalesce(http_method, method, cs_method, "")), code=coalesce(status, sc_status), src=coalesce(src_ip, clientip, c_ip, host), parent=lower(coalesce(ParentImage, ParentProcessName, Creator_Process_Name, ""))
+  | eval created=if(match(path, "/api/tickets/?$") AND method="POST" AND code=201 AND NOT match(q, "includeallwarnings=true"), 1, 0), followup=if(match(path, "/api/tickets/?$") AND method="POST" AND match(q, "includeallwarnings=true"), 1, 0)
+  | eval reason=case(
+      match(_raw, "(?i)Halo2Shell(-probe)?/1\.0|\(halo-fp\)"), "known_user_agent",
+      match(_raw, "(?i)numa (pentest probe|spoof probe|impersonation|massassign probe)|numa-authorized-pentest"), "numa_artifact",
+      match(_raw, "\b(103\.77\.192\.145|69\.8\.133\.250|213\.218\.161\.200|85\.193\.68\.77)\b"), "attacker_ip",
+      match(parent, "\\\\wkhtmltoimage\.exe$"), "child_process",
+      match(path, "/api/kbarticle/vote") AND method="POST", "second_endpoint")
+  | bin _time span=1m
+  | stats count sum(created) as created sum(followup) as followup values(reason) as reasons values(path) as paths by _time, host, src
+  | eval reasons=if(created>0 AND followup>0, mvappend(reasons, "exploit_request_pair"), reasons)
+  | where isnotnull(reasons)

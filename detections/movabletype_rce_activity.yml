@@ -1,0 +1,26 @@
+title: Movable Type - wizard, Data API and admin endpoint abuse
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: medium
+date: 2026-12-30
+threat: CVE-2026-139968 and CVE-2026-125615 (added to CISA KEV 23 and 28 December 2026)
+attack: [T1190, T1059]
+logs: Web access logs, plus Sysmon 1 on Windows hosts
+tuning: |
+  Set index= to your web logs. Exclude your own integrations and admin addresses.
+false_positives: |
+  Editors and integrations using the admin panel or Data API. No payload has been published by the vendor, so this finds exposure and unusual use.
+references:
+  - https://cipherssecurity.com/movable-type-cve-2026-139968-exploited-rce/
+  - https://hol.org/blog/movable-type-139968-listing-framework-exploited
+search: |
+  index=* ("mt-wizard.cgi" OR "mt-data-api.cgi" OR "mt.cgi")
+  | eval path=lower(coalesce(uri_path, cs_uri_stem, "")), src=coalesce(clientip, src_ip, c_ip), code=coalesce(status, sc_status), parent_cmd=lower(coalesce(ParentCommandLine, "")), child=lower(coalesce(Image, ""))
+  | eval reason=case(
+      match(parent_cmd, "mt(-data-api|-wizard)?\.cgi") AND match(child, "\\\\(cmd|powershell|pwsh)\.exe$"), "shell_started_by_movable_type",
+      match(path, "mt-wizard\.cgi") AND code=200, "install_wizard_reachable",
+      match(path, "/mt(-data-api)?\.cgi"), "admin_or_api_request")
+  | where isnotnull(reason)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(code) as status by host, src, reason
+  | where reason!="admin_or_api_request" OR count >= 100
+  | convert ctime(first_seen) ctime(last_seen)

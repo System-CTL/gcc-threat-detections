@@ -1,0 +1,20 @@
+title: EtherSnake - Python backdoor on IIS servers after NemesIIS
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high
+date: 2026-12-30
+threat: EtherSnake, installed through CVE-2026-142748. It can survive the NemesIIS patch.
+attack: [T1190, T1059.001, T1059.006, T1053.005, T1547.001, T1102]
+logs: Sysmon 1, 3, 11, 22; Security 4688, 4698; DNS, proxy or firewall logs
+tuning: |
+  Set index= to your Windows, DNS and firewall logs. Run it over data since 9 December 2026, also on servers that are already patched.
+false_positives: |
+  The real Edge updater uses tasks named MicrosoftEdgeUpdateTaskMachine..., which this does not match.
+references:
+  - https://any.run/cybersecurity-blog/nemesiis-ethersnake-backdoor/
+search: |
+  index=* ("NEMESIIS-END" OR "EdgeComponentStaging" OR "MicrosoftEdgeUpdate.cmd" OR "MicrosoftEdgeUpdateTask*" OR "plexmex1bcd.tech" OR "fortic.eastus.cloudapp.azure.com" OR "45.86.68.64" OR "68.164.5.179" OR "802d0178d4577b71094561bf590cb682c0fb4fcb8d5797e6ad4c2ade4f23edb9" OR "0xe2204a0869ace9db931fb79730ae9fa867a67de8")
+  | rex field=_raw max_match=10 "(?i)(?<indicator>NEMESIIS-END|EdgeComponentStaging|MicrosoftEdgeUpdate\.cmd|MicrosoftEdgeUpdateTask[0-9a-f]{4}\b|plexmex1bcd\.tech|fortic\.eastus\.cloudapp\.azure\.com|\b45\.86\.68\.64\b|\b68\.164\.5\.179\b|802d0178d4577b71094561bf590cb682c0fb4fcb8d5797e6ad4c2ade4f23edb9|0xe2204a0869ace9db931fb79730ae9fa867a67de8)"
+  | where isnotnull(indicator)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(indicator) as indicators dc(indicator) as indicator_count by host
+  | convert ctime(first_seen) ctime(last_seen)

@@ -1,0 +1,23 @@
+title: 2027 Dataleaks - renamed Rclone and extortion domains
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: high for renamed_rclone, medium for domains
+date: 2026-12-30
+threat: 2027 Dataleaks extortion group (first seen 6 December 2026)
+attack: [T1036, T1567.002, T1219, T1566.004]
+logs: Sysmon 1, 22; DNS and proxy logs
+tuning: |
+  Needs Sysmon, because OriginalFileName is not in Security 4688.
+false_positives: |
+  Staff visiting the leak site for research.
+references:
+  - https://cyberxtron.com/resources/blogs/2027-dataleaks-ransomware-victimology-ttps-and-infrastructure-8489
+search: |
+  index=* ((source="*Microsoft-Windows-Sysmon/Operational" EventCode=1 OriginalFileName="rclone.exe") OR "2027-dataleaks.at" OR "ndqznafwq.at" OR "business-data-leaks.com" OR "ep6pheij.com")
+  | eval img=lower(coalesce(Image, "")), orig=lower(coalesce(OriginalFileName, ""))
+  | eval reason=case(
+      orig="rclone.exe" AND NOT match(img, "\\\\rclone\.exe$"), "renamed_rclone",
+      match(_raw, "(?i)2027-dataleaks\.at|ndqznafwq\.at|business-data-leaks\.com|ep6pheij\.com"), "extortion_domain")
+  | where isnotnull(reason)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(Image) as images values(CommandLine) as commands by host, reason
+  | convert ctime(first_seen) ctime(last_seen)

@@ -1,0 +1,24 @@
+title: UI-TARS MCP servers - remote command execution
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: high for shell_from_mcp_server, medium for external_mcp_post
+date: 2026-12-30
+threat: CVE-2026-81735 in ByteDance UI-TARS MCP servers, exploited and not fixed on npm
+attack: [T1190, T1059]
+logs: Sysmon 1 (Windows or Linux) or Security 4688; web, proxy or WAF logs
+tuning: |
+  Set index= to your endpoint and web logs. Exclude MCP services you publish on purpose.
+false_positives: |
+  Developers using these servers locally also start shells. Any copy listening on the network should be removed anyway.
+references:
+  - https://pluto.security/blog/cvss-10-in-bytedance/
+search: |
+  index=* ("mcp-server-commands" OR "mcp-server-filesystem" OR "mcp-server-browser" OR "mcp-http-server" OR "/mcp")
+  | eval parent_cmd=lower(coalesce(ParentCommandLine, "")), child=lower(coalesce(Image, NewProcessName, "")), path=lower(coalesce(uri_path, cs_uri_stem, "")), method=upper(coalesce(http_method, method, cs_method, "")), src=coalesce(src_ip, clientip, c_ip)
+  | eval internal=if(cidrmatch("10.0.0.0/8", src) OR cidrmatch("172.16.0.0/12", src) OR cidrmatch("192.168.0.0/16", src) OR cidrmatch("127.0.0.0/8", src), 1, 0)
+  | eval reason=case(
+      match(parent_cmd, "mcp-server-(commands|filesystem|browser)|mcp-http-server") AND match(child, "[\\\\/](sh|bash|dash|zsh|cmd\.exe|powershell\.exe|pwsh(\.exe)?)$"), "shell_from_mcp_server",
+      match(path, "^/mcp/?$") AND method="POST" AND isnotnull(src) AND internal=0, "external_mcp_post")
+  | where isnotnull(reason)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(CommandLine) as commands values(src) as sources by host, reason
+  | convert ctime(first_seen) ctime(last_seen)

@@ -1,0 +1,24 @@
+title: Vite - exposed dev server secret theft and backdoor
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: high
+date: 2026-12-30
+threat: CVE-2026-140097, used to steal Claude Code, Codex and Gemini CLI logins
+attack: [T1190, T1552.001, T1505]
+logs: Web, proxy or WAF logs in front of development servers
+tuning: |
+  Set index= to your web logs. Vite itself writes no access log, so you need a proxy, WAF or network sensor in front.
+false_positives: |
+  Vulnerability scanners. Prioritise served=yes and backdoor_endpoint.
+references:
+  - https://thehackernews.com/2026/12/attackers-exploit-critical-vite-bug-to.html
+search: |
+  index=* ("_sw_rpc" OR "/proc/self/environ" OR ".credentials.json" OR "openclaw.json" OR "oauth_creds.json")
+  | eval path=lower(urldecode(coalesce(uri_path, cs_uri_stem, url, uri, ""))), method=upper(coalesce(http_method, method, cs_method, "")), code=coalesce(status, sc_status)
+  | eval reason=case(
+      match(path, "/_sw_rpc($|\?)") AND method="POST", "backdoor_endpoint",
+      match(path, "/proc/self/environ|\.claude/\.credentials\.json|\.openclaw/openclaw\.json|oauth_creds\.json"), "secret_file_request")
+  | where isnotnull(reason)
+  | eval src=coalesce(src_ip, clientip, c_ip), served=if(code=200, "yes", "no")
+  | stats count min(_time) as first_seen max(_time) as last_seen values(path) as paths values(served) as served by host, src, reason
+  | convert ctime(first_seen) ctime(last_seen)

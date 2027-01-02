@@ -1,0 +1,22 @@
+title: OMPLocker - AI-run ransomware notes and artifacts
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high for ransom_note, low for omp_named_object
+date: 2026-12-30
+threat: OMPLocker ransomware, assessed by SOCRadar as run by AI agents under human direction
+attack: [T1486, T1078.001, T1136]
+logs: Sysmon 1, 11; Security 4688, 4698, 4720; Linux auditd and container logs
+tuning: |
+  Set index= to your Windows, Linux and container logs. Exclude your own objects whose names start with omp-.
+false_positives: |
+  OpenMP tools and the legitimate omp coding agent can use similar names. The ransom note is the reliable sign.
+references:
+  - https://forethreat.com/news/omplocker-ai-agents-ransomware-indian-govtech-supplier-dec-2026/
+search: |
+  index=* ("OMP-README.txt" OR "OMX-README.txt" OR "omp-*")
+  | eval reason=case(
+      match(_raw, "(?i)\bOM[PX]-README\.txt"), "ransom_note",
+      match(_raw, "(?i)(useradd|adduser|net1?\s+user|docker\s+run|schtasks|crontab|TaskName|TargetUserName).{0,80}\bomp-\w+"), "omp_named_object")
+  | where isnotnull(reason)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(_raw) as events by host, reason
+  | convert ctime(first_seen) ctime(last_seen)

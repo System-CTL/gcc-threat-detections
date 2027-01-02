@@ -1,0 +1,23 @@
+title: Drupal - JSON:API filter enumeration
+status: experimental   # not yet run on a live Splunk
+severity: medium
+confidence: medium
+date: 2026-12-30
+threat: CVE-2026-154269
+attack: [T1190, T1213]
+logs: Apache or Nginx access logs, or WAF/CDN logs
+tuning: |
+  Set index= to your web logs and raise the threshold of 50 if a decoupled front end searches through JSON:API.
+  Behind a CDN, use the real client IP field.
+false_positives: |
+  Search boxes on decoupled Drupal sites.
+references:
+  - https://firecompass.com/drupal-cve-2026-154269-json-api/
+search: |
+  index=* (sourcetype=access_* OR sourcetype=nginx* OR sourcetype=iis OR sourcetype="ms:iis:*") "jsonapi"
+  | eval path=coalesce(uri_path, cs_uri_stem), q=urldecode(coalesce(uri_query, cs_uri_query, "")), src=coalesce(clientip, src_ip, c_ip)
+  | where match(path, "(?i)/jsonapi/") AND match(q, "(?i)(filter\[|sort=)")
+  | eval sensitive=if(match(q, "(?i)pass|mail|uid|roles|status|config"), 1, 0)
+  | bin _time span=10m
+  | stats count dc(q) as distinct_filters sum(sensitive) as sensitive_filters by _time, src, path
+  | where distinct_filters >= 50 OR (distinct_filters >= 20 AND sensitive_filters >= 20)

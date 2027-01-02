@@ -1,0 +1,26 @@
+title: PaperCut NG/MF - exploit chain traces
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high for attacker_ip and pcsite_server, medium for the others
+date: 2026-12-30
+threat: CVE-2026-94182, CVE-2026-160616, CVE-2026-160618 and CVE-2026-160619 (added to CISA KEV 30 December 2026)
+attack: [T1190, T1136, T1071]
+logs: PaperCut server.log, firewall or proxy logs
+tuning: |
+  Set index= to your PaperCut and firewall logs. Forward [install dir]/server/logs/server.log.
+  Attackers may shorten or alter server.log, so also alert if it stops arriving.
+false_positives: |
+  Card self-registration and scan actions are normal features. Two or more reasons on one server is much stronger.
+references:
+  - https://blog.ostorlab.co/papercut-ng-mf-rce-chain-cve-2026-160619.html
+search: |
+  index=* ("Scan to Archive" OR "pcsite.local" OR "card self-registration" OR "89.124.117.240")
+  | eval reason=case(
+      match(_raw, "\b89\.124\.117\.240\b"), "attacker_ip",
+      match(_raw, "(?i)server \"pcsite\" \(pcsite\.local\)"), "pcsite_server",
+      match(_raw, "(?i)created a new scan action: \"Scan to Archive\""), "scan_action_created",
+      match(_raw, "(?i)New internal user account created via card self-registration"), "self_registered_account")
+  | where isnotnull(reason)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(reason) as reasons dc(reason) as reason_count values(src_ip) as sources by host
+  | sort - reason_count
+  | convert ctime(first_seen) ctime(last_seen)

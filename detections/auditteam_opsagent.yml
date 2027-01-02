@@ -1,0 +1,20 @@
+title: AuditTeam ransomware - OpsAgent loader, driver and C2
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high
+date: 2026-12-30
+threat: AuditTeam ransomware (new in 2026)
+attack: [T1486, T1562.001, T1068, T1102.001]
+logs: Sysmon 1, 3, 6, 11, 22; DNS, proxy or firewall logs
+tuning: |
+  Its driver kills about 220 processes, including splunkd and Sysmon. Also alert when a host stops sending logs.
+false_positives: |
+  Genuine Jiangmin antivirus also uses the KV name. syscache.dat alone is weak.
+references:
+  - https://securelist.com/auditteam-opsagent-forced-audit/122031/
+search: |
+  index=* ("kvcore.sys" OR "KvCorePortX0" OR "syscache.dat" OR "kv_dbg.log" OR "d19v1tntmz2i98.cloudfront.net" OR "d35htktbyt7nxc.cloudfront.net" OR "157.20.104.111" OR "RonaldCMalcolm1983" OR "109cdc24ccd4872a3e4bf6f2d4f3c3d4" OR "d3e49dceb89a25f5da4ff0c42e996857" OR "bd4c327ad208cb722ad25e43ea3f35fc" OR "5d1425ab3dad1d2de053f69529d227e1" OR "f0d5752054f6b7af1325ea340c4326d0" OR "83768e994c6bb72d0b430b98a71ec8d6")
+  | rex field=_raw "(?i)(?<indicator>kvcore\.sys|KvCorePortX0|syscache\.dat|kv_dbg\.log|d19v1tntmz2i98\.cloudfront\.net|d35htktbyt7nxc\.cloudfront\.net|157\.20\.104\.111|RonaldCMalcolm1983|109cdc24ccd4872a3e4bf6f2d4f3c3d4|d3e49dceb89a25f5da4ff0c42e996857|bd4c327ad208cb722ad25e43ea3f35fc|5d1425ab3dad1d2de053f69529d227e1|f0d5752054f6b7af1325ea340c4326d0|83768e994c6bb72d0b430b98a71ec8d6)"
+  | where isnotnull(indicator)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(indicator) as indicators dc(indicator) as indicator_count by host
+  | convert ctime(first_seen) ctime(last_seen)

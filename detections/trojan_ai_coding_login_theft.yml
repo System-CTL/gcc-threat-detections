@@ -1,0 +1,20 @@
+title: Trojan stealing Claude Code and Cursor logins, with crypto mining
+status: experimental   # not yet run on a live Splunk
+severity: high
+confidence: high for two or more indicators, medium for one
+date: 2026-12-30
+threat: Windows trojan reported by China's CVERC on 28 December 2026
+attack: [T1053.005, T1036.004, T1552.001, T1496]
+logs: Sysmon 1, 11, 13; Security 4688, 4698
+tuning: |
+  Set index= to your Windows logs.
+false_positives: |
+  Another product using the same file or task name. Check the file path and signature.
+references:
+  - https://casrai.org/news/china-cverc-trojan-claude-code-cursor-logins-gpu-mining-2026
+search: |
+  index=* ("WindowsHostService.exe" OR "Windows Update Monitor" OR "Windows Update Health Handler")
+  | rex field=_raw max_match=5 "(?i)(?<indicator>WindowsHostService\.exe|Windows Update Monitor|Windows Update Health Handler)"
+  | where isnotnull(indicator)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(indicator) as indicators dc(indicator) as indicator_count by host
+  | convert ctime(first_seen) ctime(last_seen)

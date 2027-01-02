@@ -1,0 +1,23 @@
+title: Eclipse ransomware - affiliate tools, servers and data theft
+status: experimental   # not yet run on a live Splunk
+severity: critical
+confidence: high for known_indicator, medium for s3_sync_to_wasabi
+date: 2026-12-30
+threat: Eclipse ransomware affiliate. Its leak site lists a victim in Kuwait.
+attack: [T1486, T1567.002, T1059, T1572]
+logs: Sysmon 1, 3, 11, 22; Security 4688; DNS, proxy or firewall logs
+tuning: |
+  Set index= to your Windows, DNS and firewall logs. Exclude backup jobs that use Wasabi.
+false_positives: |
+  Real backups to Wasabi storage. Rented server addresses can later be reused by others.
+references:
+  - https://ransom-isac.org/blog/eclipse-ransomware-an-affiliates-directory/
+search: |
+  index=* ("46.165.212.179" OR "146.70.101.162" OR "80.78.22.74" OR "185.193.127.84" OR "89.46.232.146" OR "bssrzwkhugoi.net" OR "jukerstone.com" OR "clubown.com" OR "a5c273fad158cbcd4f2b1b4344ec90fcf88e169117871c04fb0086bf5b98f4fb" OR "527c0e5f7d85909263b6e6d37efc06add1362e8458284c311c7b252df0847cfd" OR "a5f99ae0fd8f57e233659030e9423770d6024c25dcf159ae5238e4dba8b22822" OR "7ccd3fdd125d6bec0cba06d0b0bfb8500f0381e82742b0e982998e7425b29d0a" OR "446d94febd47a77e822a1a2a45e7e4edc0e873c67ff2ddbe65cfc3034acf28f5" OR "f162da0295c3e67702aa4b5008f7b542e18a6cad4a807db954f9bd5e840e2398" OR "7f9cb5a53b69a16ad785caed6d37b1ed630040cf3359d848198f79228f75160d" OR "743993800f45436c" OR "b8f3a1c2" OR "b3f7a1c9.exe" OR "b7e3a91c.exe" OR ("wasabisys.com" "s3" "sync"))
+  | rex field=_raw max_match=10 "(?i)(?<indicator>\b(?:46\.165\.212\.179|146\.70\.101\.162|80\.78\.22\.74|185\.193\.127\.84|89\.46\.232\.146)\b|bssrzwkhugoi\.net|jukerstone\.com|clubown\.com|a5c273fad158cbcd4f2b1b4344ec90fcf88e169117871c04fb0086bf5b98f4fb|527c0e5f7d85909263b6e6d37efc06add1362e8458284c311c7b252df0847cfd|a5f99ae0fd8f57e233659030e9423770d6024c25dcf159ae5238e4dba8b22822|7ccd3fdd125d6bec0cba06d0b0bfb8500f0381e82742b0e982998e7425b29d0a|446d94febd47a77e822a1a2a45e7e4edc0e873c67ff2ddbe65cfc3034acf28f5|f162da0295c3e67702aa4b5008f7b542e18a6cad4a807db954f9bd5e840e2398|7f9cb5a53b69a16ad785caed6d37b1ed630040cf3359d848198f79228f75160d|743993800f45436c|b8f3a1c2|b3f7a1c9\.exe|b7e3a91c\.exe)"
+  | eval reason=case(
+      isnotnull(indicator), "known_indicator",
+      match(_raw, "(?i)\bs3\s+sync\b.*wasabisys\.com"), "s3_sync_to_wasabi")
+  | where isnotnull(reason)
+  | stats count min(_time) as first_seen max(_time) as last_seen values(indicator) as indicators values(CommandLine) as commands by host, reason
+  | convert ctime(first_seen) ctime(last_seen)
